@@ -328,8 +328,6 @@
 
 <footer class="creditos">
   <p>Gestão dos contratos da FUNAEPE com os municípios para a revisão de Planos Diretores Municipais</p>
-  <p>Concepção e desenvolvimento: <b>Ênio Alencar da Silva</b></p>
-  <button class="link" type="button" id="abrirSobre">Sobre o sistema</button>
 </footer>
 
 <div class="ajuda" id="ajuda" role="dialog" aria-modal="true" aria-label="Ajuda e documentação" hidden>
@@ -402,6 +400,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
   const fmtMoeda = (n) => 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const num = (s) => { const n = parseFloat(String(s).replace(',', '.')); return isNaN(n) ? 0 : n; };
   const diasEntre = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
+  function addDias(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
   function addMeses(iso, m) { const d = new Date(iso + 'T12:00:00'); d.setMonth(d.getMonth() + m); return d.toISOString().slice(0, 10); }
 
   let cfg = null, itens = [], pin = '', quem = '', papel = '', gestao = {}, config = {}, aba = '';
@@ -475,7 +474,6 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
   $('mGestao').onclick = () => mostrarManual('gestao');
   $('mSobre').onclick = () => mostrarManual('sobre');
   $('mTec').onclick = () => mostrarManual('tecnico');
-  $('abrirSobre').onclick = (e) => abrirAjuda(e, 'sobre');
   $('mImprimir').onclick = () => { const w = $('mQuadro').contentWindow; if (w) { w.focus(); w.print(); } };
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('ajuda').hidden) fecharAjuda(); });
 
@@ -604,6 +602,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     ['fBloco', 'fStatus', 'fBusca', 'fResp'].forEach(id => { $(id).value = ''; });
     $('lista').textContent = ''; $('papel').textContent = '';
     mostrar('app');
+    atualizarEtapasOpt();
     identidade(r.municipio, r.contrato);
     $('titulo').textContent = r.titulo;
     $('subtitulo').textContent = papel === 'admin' ? 'Gestão do contrato e entregas da Prefeitura' : papel === 'consulta' ? nomePapel(r.tipo) + ': consulta ao andamento do projeto.' : 'Informe a situação de cada item e anexe os arquivos. Tudo é salvo na pasta do projeto.';
@@ -824,7 +823,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     const varios = base && acessos.length > 1;
     if (papel !== 'admin' && !comoPref && !varios) return;
     const central = !!cfg.central;
-    if (central) { const bt = el('button', { class: 'sec', text: '← Central' }); bt.onclick = () => irCentral(bt); t.appendChild(bt); }
+    if (central) { const bt = el('button', { class: 'sec', text: '← Contratos e Propostas' }); bt.onclick = () => irCentral(bt); t.appendChild(bt); }
     if (base && acessos.length > 1) {
       const sel = el('select', { 'aria-label': 'Ir para outro município' });
       acessos.forEach(m => { const o = el('option', { value: m.id, text: m.nome + '/' + m.uf }); if (m.id === cfg.municipio.id) o.selected = true; sel.appendChild(o); });
@@ -847,14 +846,14 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     }
   }
 
-  /* ---------- Central de municípios ---------- */
+  /* ---------- Contratos e Propostas (acesso central) ---------- */
   function renderCentral(painel) {
     const lista = painel.municipios;
     acessos = lista.map(m => ({ id: m.id, nome: m.nome, uf: m.uf }));
     pin = base; papel = 'central';
     mostrar('central');
     identidade(null);
-    $('titulo').textContent = 'Central de municípios';
+    $('titulo').textContent = 'Contratos e Propostas';
     $('subtitulo').textContent = 'Revisão de Planos Diretores – cada município tem pasta, planilha e códigos próprios.';
     const r = $('central'); r.textContent = '';
     const sair = el('button', { class: 'sec', text: 'Sair' }); sair.onclick = () => location.reload();
@@ -984,7 +983,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     agora.onclick = () => copiar(true);
     r.appendChild(el('h2', { text: 'Cópia de segurança' }));
     r.appendChild(el('div', { class: 'card' }, texto,
-      el('div', { class: 'hint', text: 'Feita automaticamente ao abrir a Central, quando a última tiver 7 dias ou mais. Fica no seu Drive, na pasta “Cópias de segurança – Planos Diretores” (as 8 mais recentes).' }),
+      el('div', { class: 'hint', text: 'Feita automaticamente ao abrir Contratos e Propostas, quando a última tiver 7 dias ou mais. Fica no seu Drive, na pasta “Cópias de segurança – Planos Diretores” (as 8 mais recentes).' }),
       el('div', { class: 'actions' }, agora)));
     if (!copiaPedida) { copiaPedida = true; copiar(false); }
   }
@@ -1200,17 +1199,18 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
 
   /* ---------- Envio de arquivos (checklist e gestão) ---------- */
   const ext = (n) => n.split('.').pop().toLowerCase();
-  async function enviar(alvo, f, status) {
+  async function enviar(alvo, f, status, meta) {
     if (cfg.extensoes.indexOf(ext(f.name)) < 0) throw new Error('tipo de arquivo não permitido (.' + ext(f.name) + '). Compacte em .zip.');
     if (f.size > cfg.maxMb * 1048576) throw new Error('arquivo acima de ' + cfg.maxMb + ' MB.');
     const mime = f.type || 'application/octet-stream';
     if (f.size <= cfg.limiteSimplesMb * 1048576) {
       status('enviando…');
-      await run('api_envio_simples', pin, alvo, f.name, mime, await lerBase64(f), quem);
+      await run('api_envio_simples', pin, alvo, f.name, mime, await lerBase64(f), quem, meta);
+      anotarAnexo(alvo, meta);
       return;
     }
     status('preparando envio em partes…');
-    const loc = await run('api_envio_inicio', pin, alvo, f.name, mime, f.size, window.location.origin);
+    const loc = await run('api_envio_inicio', pin, alvo, f.name, mime, f.size, window.location.origin, meta);
     const PARTE = 5 * 1024 * 1024;
     let ini = 0, resp = null;
     while (ini < f.size) {
@@ -1219,8 +1219,11 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
       ini = fim; status(Math.round(100 * ini / f.size) + '%');
     }
     if (!resp || !resp.id) throw new Error('o Drive não confirmou o arquivo.');
-    await run('api_envio_fim', pin, alvo, resp.id, quem);
+    await run('api_envio_fim', pin, alvo, resp.id, quem, meta, f.name);
+    anotarAnexo(alvo, meta);
   }
+  /* os avisos de "falta comprovante" somem assim que o arquivo entra */
+  function anotarAnexo(alvo, meta) { if (cfg && cfg.anexos && meta && alvo.indexOf('G:') === 0) (cfg.anexos[alvo] = cfg.anexos[alvo] || []).push(meta.tipo); }
   /* ---------- Propostas: ainda sem contrato ---------- */
   const SITS_PROPOSTA = [['andamento', 'Em andamento'], ['contratada', 'Virou contrato'], ['arquivada', 'Arquivada']];
   function secaoPropostas(r, painel) {
@@ -1284,18 +1287,26 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     const inp = el('input', { type: 'file', multiple: 'multiple', id: idHtml, 'aria-label': 'Anexar arquivos' });
     const btn = el('button', { text: 'Enviar arquivo(s)' });
     const prog = el('div', { class: 'prog', 'aria-live': 'polite' });
+    const tipos = [['', 'Escolha o tipo…']].concat((cfg.tiposArquivo || ['Outro']).map(x => [x, x]));
+    const tipo = campo({ l: 'Tipo do arquivo', t: 'select', o: tipos }, ''), numero = campo({ l: 'Número (lei, decreto, ata…)', t: 'text' }, ''),
+      ano = campo({ l: 'Ano', t: 'text' }, ''), descricao = campo({ l: 'Descrição curta (ex.: Zoneamento urbano)', t: 'text' }, '');
     btn.onclick = async () => {
       const fs_ = Array.prototype.slice.call(inp.files);
       if (!fs_.length) { prog.textContent = 'Escolha um ou mais arquivos primeiro.'; return; }
+      const meta = { tipo: tipo.get(), numero: numero.get().trim(), ano: ano.get().trim(), descricao: descricao.get().trim() };
+      if (!meta.tipo) { prog.textContent = 'Escolha o tipo do arquivo antes de enviar.'; return; }
+      if (/^(Lei|Lei complementar|Decreto|Portaria)$/.test(meta.tipo) && (!meta.numero || !/^(19|20)\d{2}$/.test(meta.ano))) { prog.textContent = 'Para ' + meta.tipo.toLowerCase() + ', informe o número e o ano (4 algarismos).'; return; }
       btn.disabled = true; inp.disabled = true; let n = 0;
       for (const f of fs_) {
-        try { await enviar(alvo, f, (t) => { prog.textContent = f.name + ': ' + t; }); n++; aoEnviar(f.name); }
+        try { await enviar(alvo, f, (t) => { prog.textContent = f.name + ': ' + t; }, meta); n++; aoEnviar(f.name); }
         catch (e) { prog.textContent = f.name + ': ' + e.message; alert('Falha no envio de ' + f.name + ': ' + e.message); break; }
       }
       if (n === fs_.length) prog.textContent = n + (n === 1 ? ' arquivo enviado.' : ' arquivos enviados.');
       inp.value = ''; btn.disabled = false; inp.disabled = false;
     };
-    return el('div', { class: 'up' }, el('label', { for: idHtml, text: 'Anexar arquivo(s) (até ' + cfg.maxMb + ' MB cada)' }), inp, ' ', btn, prog);
+    return el('div', { class: 'up' }, el('div', { class: 'row2' }, tipo, numero, ano, descricao),
+      el('div', { class: 'hint', text: 'O arquivo é renomeado no Drive neste padrão: item_tipo_número-ano_descrição.' }),
+      el('label', { for: idHtml, text: 'Anexar arquivo(s) (até ' + cfg.maxMb + ' MB cada)' }), inp, ' ', btn, prog);
   }
   function anexosGestao(alvo, idHtml) {
     const caixa = el('div');
@@ -1324,7 +1335,9 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     else { c = el('input', { id, type: spec.t || 'text' }); if (spec.t === 'number') { c.step = spec.step || '1'; if (spec.min !== undefined) c.min = spec.min; if (spec.max !== undefined) c.max = spec.max; } c.value = valor || ''; }
     const w = el('div', null, el('label', { for: id, text: spec.l }), c); w.get = () => c.value; return w;
   }
-  const ETAPAS_OPT = [['', '–'], ['E1', '1ª Etapa'], ['E2', '2ª Etapa'], ['E3', '3ª Etapa'], ['E4', '4ª Etapa']];
+  const ETAPAS_OPT = [['', '–']];
+  /* as opções acompanham as etapas cadastradas no contrato */
+  function atualizarEtapasOpt() { ETAPAS_OPT.length = 1; ((gestao && gestao.Etapas) || []).forEach(e => ETAPAS_OPT.push([e.id, String(e.nome).split(/\s[–-]\s/)[0]])); }
   const ST_ETAPA = [['nao_iniciada', 'Não iniciada'], ['andamento', 'Em andamento'], ['entregue', 'Entregue – aguardando atesto'], ['atestada', 'Atestada pelo fiscal'], ['paga', 'Paga']];
   const ST_ETAPA_T = {}; ST_ETAPA.forEach(([k, t]) => { ST_ETAPA_T[k] = t; });
   const ESPEC = {
@@ -1347,15 +1360,17 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
       { k: 'tipo', l: 'Tipo', t: 'select', o: [['Ata', 'Ata'], ['Convocação', 'Convocação / edital de chamamento'], ['Lista de presença', 'Lista de presença'], ['Ofício', 'Ofício'], ['Portaria / decreto', 'Portaria / decreto'], ['Publicação oficial', 'Publicação oficial (diário, site)'], ['Relatório', 'Relatório'], ['Produto entregue', 'Produto entregue'], ['Parecer', 'Parecer'], ['Foto / registro', 'Foto / registro'], ['Contrato / aditivo', 'Contrato / aditivo'], ['Outro', 'Outro']] },
       { k: 'titulo', l: 'Título', t: 'text' },
       { k: 'numero', l: 'Número / referência (ex.: Ata nº 03/2026)', t: 'text' },
+      { k: 'validade', l: 'Válido até (certidões e documentos que vencem)', t: 'date' },
       { k: 'etapa', l: 'Etapa', t: 'select', o: ETAPAS_OPT },
       { k: 'publico', l: 'Quem pode ver (para a população, confira antes: sem CPF nem outros dados pessoais)', t: 'select', o: [['', 'Só a gestão'], ['sim', 'Também a Prefeitura (acompanhamento)'], ['populacao', 'Todos: Prefeitura e página pública da população']] },
       { k: 'obs', l: 'Observações', t: 'textarea' }] },
   };
   const filtroDoc = { tipo: '', q: '' };
 
-  /* Resumo do contrato: vem do servidor depois do login (não fica no código público da tela) */
-  const resumoCt = () => (ehLegado() && cfg.resumo) || null;
-  const mais30 = (iso) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + 30); return d.toISOString().slice(0, 10); };
+  const diasPagamento = () => parseInt(config.prazo_pagamento_dias, 10) || 30;
+  const temComprovante = (alvo, tipos) => ((cfg.anexos || {})[alvo] || []).some(x => tipos.indexOf(x) >= 0);
+  const PROVAS = { entrega: ['Produto entregue', 'Ofício', 'Estudo ou relatório', 'Plano'], atesto: ['Atesto', 'Parecer', 'Estudo ou relatório'], pagamento: ['Comprovante de pagamento', 'Nota fiscal'], prazo: ['Termo aditivo', 'Apostila', 'Ofício'] };
+  const mais30 = (iso) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + diasPagamento()); return d.toISOString().slice(0, 10); };
 
   /* ---------- Contrato (ETP/TR) ---------- */
   function kv(pares) { const g = el('div', { class: 'kv' }); pares.forEach(([a, b]) => { g.appendChild(el('div', { text: a })); g.appendChild(el('div', { text: b })); }); return g; }
@@ -1364,32 +1379,28 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     const r = $('vContrato'); r.textContent = '';
     if (linkOk(config.link_transparencia)) r.appendChild(el('div', { class: 'actions', style: 'margin:0 0 14px' }, linkTransparencia(config.link_transparencia),
       el('span', { class: 'hint', text: 'Para trocar o link: Etapas e pagamentos > Dados do contrato.' })));
-    const res = resumoCt();
-    if (!res) {
-      r.appendChild(el('h2', { text: 'Dados do contrato – ' + cfg.municipio.nome + '/' + cfg.municipio.uf }));
-      r.appendChild(el('div', { class: 'card' }, kv([
-        ['Contrato', config.contrato || '–'], ['Contratante', config.contratante || '–'], ['Contratada', config.contratada || '–'],
-        ['Valor total', config.valor_total ? fmtMoeda(num(config.valor_total)) : '–'],
-        ['Vigência', (config.inicio_vigencia ? fmtData(config.inicio_vigencia) + ', ' : '') + (config.prazo_meses || '12') + ' meses'],
-        ['Fiscais', [config.fiscal_titular, config.fiscal_suplente].filter(Boolean).join(' (titular) e ') || '–']])));
-      const t = el('div', { class: 'card' }, el('h3', { text: 'Etapas e parcelas' }));
-      gestao.Etapas.forEach(e => t.appendChild(el('div', { style: 'padding:10px 0;border-top:1px solid var(--line2)' }, el('strong', { text: e.nome + (num(e.valor) ? ' – ' + fmtMoeda(num(e.valor)) : '') }), el('div', { text: e.produto }))));
-      r.appendChild(t);
-      r.appendChild(el('div', { class: 'nota', text: 'O resumo das cláusulas (pagamento, equipe, obrigações e sanções) ainda não foi cadastrado para este município. Os dados acima são editados em Etapas e pagamentos.' }));
-      return;
-    }
-    r.appendChild(el('h2', { text: res.titulo }));
-    r.appendChild(el('div', { class: 'card' }, el('h3', { text: 'Identificação e fundamento' }), kv(res.identificacao)));
-    const tb = el('div', { class: 'card' }, el('h3', { text: 'Etapas, produtos e valores' }));
-    Object.keys(res.etapas).forEach(k => {
-      const e = gestao.Etapas.find(x => x.id === k), v = res.etapas[k];
-      tb.appendChild(el('div', { style: 'padding:10px 0;border-top:1px solid var(--line2)' }, el('strong', { text: (e ? e.nome : k) + ' – ' + fmtMoeda(v.atividades + v.administracao) }),
-        el('div', { class: 'meta', text: 'Atividades ' + fmtMoeda(v.atividades) + ' + administração ' + fmtMoeda(v.administracao) }), el('div', { text: v.produto })));
-    });
+    r.appendChild(el('h2', { text: 'Dados do contrato – ' + cfg.municipio.nome + '/' + cfg.municipio.uf }));
+    r.appendChild(el('div', { class: 'card' }, kv([
+      ['Contrato', config.contrato || '–'], ['Objeto', config.objeto || '–'], ['Contratante', config.contratante || '–'], ['Contratada', config.contratada || '–'],
+      ['Valor total', config.valor_total ? fmtMoeda(num(config.valor_total)) : '–'],
+      ['Vigência', (config.inicio_vigencia ? fmtData(config.inicio_vigencia) + ', ' : '') + (config.prazo_meses || '12') + ' meses'],
+      ['Pagamento', 'até ' + diasPagamento() + ' dias do atesto'],
+      ['Fiscais', [config.fiscal_titular, config.fiscal_suplente].filter(Boolean).join(' (titular) e ') || '–']])));
+    const tb = el('div', { class: 'card' }, el('h3', { text: 'Etapas e parcelas' }));
+    gestao.Etapas.forEach(e => tb.appendChild(el('div', { style: 'padding:10px 0;border-top:1px solid var(--line2)' }, el('strong', { text: e.nome + (num(e.valor) ? ' – ' + fmtMoeda(num(e.valor)) : '') }), el('div', { text: e.produto }))));
     r.appendChild(tb);
-    const cartao = (c) => el('div', { class: 'card' }, el('h3', { text: c.titulo }), pts(c.itens || []),
-      c.dica ? el('div', { class: 'hint', text: c.dica }) : null, c.nota ? el('div', { class: 'nota', text: c.nota }) : null);
-    res.linhas.forEach(l => r.appendChild(l.length > 1 ? el('div', { class: 'cols2' }, ...l.map(cartao)) : cartao(l[0])));
+    r.appendChild(el('h2', { text: 'Cláusulas e regras do contrato' }));
+    const secoes = (gestao.Clausulas || []).slice().sort((a, b) => num(a.ordem) - num(b.ordem));
+    const campos = [{ k: 'titulo', l: 'Título da seção (ex.: Pagamento, Obrigações, Sanções)', t: 'text' }, { k: 'ordem', l: 'Ordem', t: 'number', min: 1 }, { k: 'texto', l: 'Um item por linha, citando a cláusula', t: 'textarea' }];
+    const form = el('div', { class: 'card' });
+    const novo = () => formRegistro(form, 'Clausulas', 'Nova seção de cláusulas', campos, null, renderContrato);
+    if (!secoes.length) r.appendChild(el('div', { class: 'nota', text: 'Nenhuma cláusula cadastrada para este contrato. Use o quadro abaixo.' }));
+    secoes.forEach(x => {
+      const linhas = String(x.texto || '').split('\n').filter(l => l.trim());
+      r.appendChild(el('div', { class: 'card' }, el('h3', { text: x.titulo }), pts(linhas),
+        botoes('Clausulas', x, (y) => { formRegistro(form, 'Clausulas', 'Editar seção', campos, y, renderContrato); form.scrollIntoView({ behavior: 'smooth' }); }, renderContrato)));
+    });
+    novo(); r.appendChild(form);
   }
 
   /* ---------- Prazos e prorrogações ---------- */
@@ -1404,9 +1415,8 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
   const prazoEtapa = (e) => prorrogado(e.id) || e.prazo;
   function renderPrazos(r) {
     r.appendChild(el('h2', { text: 'Prazos: prorrogações e readequações' }));
-    r.appendChild(el('div', { class: 'nota', text: resumoCt()
-      ? resumoCt().notaPrazos
-      : 'Registre aqui os pedidos de prorrogação e as readequações de cronograma, conforme o contrato do município.' }));
+    r.appendChild(el('div', { class: 'nota', text: (config.nota_prazos || 'Registre aqui os pedidos de prorrogação e as readequações de cronograma, conforme o contrato do município. O texto desta caixa é editado em Dados do contrato.') }));
+    r.appendChild(el('div', { class: 'hint', text: 'Para aprovar um prazo: salve como “Em elaboração”, anexe o termo, apostila ou ofício e só então mude para “Aprovado / assinado”.' }));
     const form = el('div', { class: 'card' });
     const campos = [{ k: 'data', l: 'Data do pedido', t: 'date' }, { k: 'tipo', l: 'Tipo', t: 'select', o: TIPOS_PRAZO }, { k: 'etapa', l: 'Etapa (se for prazo de etapa)', t: 'select', o: ETAPAS_OPT },
       { k: 'novo_prazo', l: 'Novo prazo proposto', t: 'date' }, { k: 'situacao', l: 'Situação', t: 'select', o: SITS_PRAZO }, { k: 'instrumento', l: 'Instrumento (aditivo, apostila, ofício nº)', t: 'text' },
@@ -1539,12 +1549,23 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
   }
 
   /* ---------- Etapas ---------- */
+  function excluirEtapa(e) {
+    const b = el('button', { class: 'danger', text: 'Excluir etapa' });
+    b.onclick = async () => {
+      if (!confirm('Excluir ' + e.nome + '?')) return;
+      try { await run('api_g_excluir', pin, 'Etapas', e.id); gestao.Etapas = gestao.Etapas.filter(x => x.id !== e.id); atualizarEtapasOpt(); renderEtapas(); }
+      catch (x) { alert(x.message); }
+    };
+    return b;
+  }
   function renderEtapas() {
     const r = $('vEtapas'); r.textContent = '';
     r.appendChild(el('h2', { text: 'Etapas, entregas e pagamentos' }));
     r.appendChild(el('p', { class: 'hint', text: 'Atualize o avanço, as datas de entrega, atesto e pagamento de cada etapa. O painel usa estes dados.' }));
     gestao.Etapas.forEach(e => {
       const f = {
+        nome: campo({ l: 'Nome da etapa', t: 'text' }, e.nome),
+        produto: campo({ l: 'Produto a entregar', t: 'text' }, e.produto),
         avanco: campo({ l: 'Avanço (%)', t: 'number', min: 0, max: 100 }, e.avanco),
         status: campo({ l: 'Situação', t: 'select', o: ST_ETAPA }, e.status),
         prazo: campo({ l: 'Prazo previsto', t: 'date' }, e.prazo),
@@ -1557,28 +1578,37 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
       const aviso = el('span', { class: 'saved' });
       const salvar = el('button', { text: 'Salvar etapa' });
       salvar.onclick = async () => {
-        const reg = { id: e.id, nome: e.nome, produto: e.produto, obs: obs.get() }; Object.keys(f).forEach(k => { reg[k] = f[k].get(); });
+        const reg = { id: e.id, obs: obs.get() }; Object.keys(f).forEach(k => { reg[k] = f[k].get(); });
         reg.avanco = String(Math.max(0, Math.min(100, num(reg.avanco))));
         salvar.disabled = true;
-        try { const nv = await run('api_g_salvar', pin, 'Etapas', reg); Object.assign(e, nv); aviso.textContent = 'Salvo'; setTimeout(() => { aviso.textContent = ''; }, 2500); }
+        try { const nv = await run('api_g_salvar', pin, 'Etapas', reg); Object.assign(e, nv); atualizarEtapasOpt(); aviso.textContent = 'Salvo'; setTimeout(() => { aviso.textContent = ''; }, 2500); }
         catch (x) { alert('Não foi possível salvar: ' + x.message); }
         salvar.disabled = false;
       };
-      const det = resumoCt() && resumoCt().etapas[e.id];
-      const comp = det ? ' · Atividades ' + fmtMoeda(det.atividades) + ' + administração (14%) ' + fmtMoeda(det.administracao) : '';
-      const pagar = e.atesto && !e.pagamento ? ' · Pagar até ' + fmtData(mais30(e.atesto)) + ' (30 dias do atesto)' : '';
+      const pagar = e.atesto && !e.pagamento ? ' · Pagar até ' + fmtData(mais30(e.atesto)) + ' (' + diasPagamento() + ' dias do atesto)' : '';
       const novoPrazo = prorrogado(e.id);
-      r.appendChild(el('div', { class: 'card' }, el('h3', { text: e.nome }), novoPrazo ? el('div', { class: 'meta' }, el('span', { class: 'tag warn', text: 'Prorrogado' }), 'Prazo em vigor: ' + fmtData(novoPrazo) + ' (o campo “Prazo previsto” guarda o original)') : null, el('div', { class: 'meta', text: 'Produto: ' + ((det && det.produto) || e.produto) + comp + pagar }),
-        el('div', { class: 'row2' }, ...Object.keys(f).map(k => f[k])), obs, el('div', { class: 'actions' }, salvar, aviso),
-        el('details', null, el('summary', { text: 'Anexos da etapa (produto entregue, atesto, nota fiscal)' }), anexosGestao('G:Etapas:' + e.id, 'an-' + e.id))));
+      r.appendChild(el('div', { class: 'card' }, el('h3', { text: e.nome }), novoPrazo ? el('div', { class: 'meta' }, el('span', { class: 'tag warn', text: 'Prorrogado' }), 'Prazo em vigor: ' + fmtData(novoPrazo) + ' (o campo “Prazo previsto” guarda o original)') : null, pagar ? el('div', { class: 'meta', text: pagar.replace(/^ · /, '') }) : null,
+        el('div', { class: 'row2' }, ...Object.keys(f).map(k => f[k])), obs, el('div', { class: 'actions' }, salvar, aviso, excluirEtapa(e)),
+        el('details', null, el('summary', { text: 'Anexos da etapa (produto entregue, atesto, nota fiscal) – obrigatórios para registrar as datas' }), anexosGestao('G:Etapas:' + e.id, 'an-' + e.id))));
     });
+    const nomeNovo = campo({ l: 'Nome (ex.: 5ª Etapa – Revisão final)', t: 'text' }, ''), prodNovo = campo({ l: 'Produto a entregar', t: 'text' }, '');
+    const incluir = el('button', { class: 'sec', text: 'Adicionar etapa' });
+    incluir.onclick = async () => {
+      incluir.disabled = true;
+      try { gestao.Etapas.push(await run('api_g_salvar', pin, 'Etapas', { nome: nomeNovo.get(), produto: prodNovo.get(), avanco: '0', status: 'nao_iniciada' })); atualizarEtapasOpt(); renderEtapas(); }
+      catch (x) { alert(x.message); incluir.disabled = false; }
+    };
+    r.appendChild(el('div', { class: 'card' }, el('h3', { text: 'Mais etapas' }), el('div', { class: 'row2' }, nomeNovo, prodNovo), el('div', { class: 'actions' }, incluir)));
     const cf = el('div', { class: 'card' }, el('h3', { text: 'Dados do contrato' }));
-    const camposCfg = [['contrato', 'Contrato nº', 'text'], ['valor_total', 'Valor total (R$)', 'number'], ['inicio_vigencia', 'Início da vigência', 'date'], ['prazo_meses', 'Prazo (meses)', 'number'], ['fiscal_titular', 'Fiscal titular', 'text'], ['fiscal_suplente', 'Fiscal suplente', 'text'], ['link_transparencia', 'Link do contrato no Portal da Transparência (https://…)', 'url']];
+    const camposCfg = [['contrato', 'Contrato nº', 'text'], ['valor_total', 'Valor total (R$)', 'number'], ['inicio_vigencia', 'Início da vigência', 'date'], ['prazo_meses', 'Prazo (meses)', 'number'], ['contratante', 'Contratante', 'text'], ['contratada', 'Contratada', 'text'], ['fiscal_titular', 'Fiscal titular', 'text'], ['fiscal_suplente', 'Fiscal suplente', 'text'], ['link_transparencia', 'Link do contrato no Portal da Transparência (https://…)', 'url'],
+      ['prazo_pagamento_dias', 'Pagamento: dias após o atesto', 'number'], ['aviso_impedimento_horas', 'Impedimento: avisar quantas horas antes', 'number'], ['antecedencia_alerta_dias', 'Alertar prazos com quantos dias', 'number'],
+      ['objeto', 'Objeto do contrato', 'textarea'], ['nota_prazos', 'Regra de prorrogação (aparece em Prazos)', 'textarea'], ['fundamento_vigencia', 'Fundamento do ofício: prorrogar a vigência (cláusulas)', 'textarea'], ['fundamento_etapa', 'Fundamento do ofício: readequar etapa (cláusulas)', 'textarea'], ['fundamento_impedimento', 'Fundamento do ofício: comunicar impedimento (cláusulas)', 'textarea']];
     const cs = {}; const grid = el('div', { class: 'row2' });
-    camposCfg.forEach(([k, l, t]) => { cs[k] = campo({ l, t, step: '0.01' }, config[k]); grid.appendChild(cs[k]); });
+    const longos = el('div');
+    camposCfg.forEach(([k, l, t]) => { cs[k] = campo({ l, t, step: '0.01' }, config[k]); (t === 'textarea' ? longos : grid).appendChild(cs[k]); });
     const sv = el('button', { text: 'Salvar dados do contrato' }); const av2 = el('span', { class: 'saved' });
     sv.onclick = async () => { const d = {}; Object.keys(cs).forEach(k => { d[k] = cs[k].get(); }); sv.disabled = true; try { config = await run('api_g_config', pin, d); av2.textContent = 'Salvo'; setTimeout(() => { av2.textContent = ''; }, 2500); } catch (x) { alert(x.message); } sv.disabled = false; };
-    cf.appendChild(grid); cf.appendChild(el('div', { class: 'actions' }, sv, av2)); r.appendChild(cf);
+    cf.appendChild(grid); cf.appendChild(longos); cf.appendChild(el('div', { class: 'actions' }, sv, av2)); r.appendChild(cf);
     renderPrazos(r);
   }
 
@@ -1784,7 +1814,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     r.appendChild(el('div', { class: 'kpis' },
       k('Valor contratual', fmtMoeda(total), 'Pago: ' + fmtMoeda(pago) + ' · A pagar (atestado): ' + fmtMoeda(aPagar), total ? 100 * pago / total : 0),
       k('Prazo de vigência', ini ? (dRest >= 0 ? dRest + ' dias restantes' : Math.abs(dRest) + ' dias além do prazo') : 'Defina o início', ini ? fmtData(ini) + ' a ' + fmtData(fim) : '', dTot ? 100 * dDec / dTot : 0, dRest < 0 ? 'bad' : (dTot && dDec / dTot > avMedio / 100 + 0.2 ? 'warn' : '')),
-      k('Avanço das etapas', Math.round(avMedio) + '%', 'Média das 4 etapas', avMedio),
+      k('Avanço das etapas', Math.round(avMedio) + '%', 'Média de ' + et.length + (et.length === 1 ? ' etapa' : ' etapas'), avMedio),
       (function () { const nx = et.find(e => e.status !== 'paga'); return k('Próxima parcela', nx ? fmtMoeda(num(nx.valor)) : 'Todas pagas', nx ? nx.nome + (nx.atesto ? ' · pagar até ' + fmtData(mais30(nx.atesto)) : ' · paga após a aprovação da etapa') : 'Contrato quitado'); })(),
       k('Checklist da Prefeitura', resp + ' de ' + itens.length, 'Tem: ' + cnt.enviado + ' · Em parte: ' + cnt.parcial + ' · Não tem: ' + cnt.inexistente + ' · Providenciando: ' + cnt.andamento, itens.length ? 100 * resp / itens.length : 0)));
     r.appendChild(el('h2', { text: 'Etapas' }));
@@ -1800,13 +1830,30 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     r.appendChild(caixa);
     r.appendChild(el('h2', { text: 'Alertas' }));
     const al = [];
+    const antecede = parseInt(config.antecedencia_alerta_dias, 10) || 15, horas = parseInt(config.aviso_impedimento_horas, 10) || 24;
+    et.forEach(e => {
+      const pz = prazoEtapa(e);
+      if (pz && ['entregue', 'atestada', 'paga'].indexOf(e.status) < 0) {
+        const falta = diasEntre(h, pz), limite = Math.ceil(horas / 24);
+        const avisado = (gestao.Prazos || []).some(p => p.etapa === e.id && p.tipo === 'impedimento' && ['enviado', 'juridico', 'assinado'].indexOf(p.situacao) >= 0);
+        if (falta >= 0 && falta <= limite + 1 && !avisado) al.push(['', 'URGENTE – ' + e.nome + ': se não houver entrega em ' + fmtData(pz) + ', o impedimento deve ser comunicado ' + horas + ' horas antes (até ' + fmtData(addDias(pz, -limite)) + ').']);
+      }
+      [['entrega', 'a entrega'], ['atesto', 'o atesto'], ['pagamento', 'o pagamento']].forEach(c => { if (e[c[0]] && !temComprovante('G:Etapas:' + e.id, PROVAS[c[0]])) al.push(['info', e.nome + ': falta anexar o comprovante de ' + c[1].slice(2) + '.']); });
+    });
+    (gestao.Prazos || []).filter(p => p.situacao === 'assinado' && !temComprovante('G:Prazos:' + p.id, PROVAS.prazo)).forEach(p => al.push(['', 'Prazo aprovado em ' + fmtData(p.data) + ' sem o termo ou ofício anexado.']));
+    (gestao.Oficinas || []).filter(o => o.status === 'realizada' && !temComprovante('G:Oficinas:' + o.id, ['Ata', 'Lista de presença', 'Foto'])).forEach(o => al.push(['info', o.tipo + ' de ' + fmtData(o.data) + ': falta anexar a ata ou a lista de presença.']));
+    (gestao.Documentos || []).filter(d => d.validade).forEach(d => {
+      const resta = diasEntre(h, d.validade);
+      if (resta < 0) al.push(['', (d.titulo || d.tipo) + ': venceu em ' + fmtData(d.validade) + '. Anexe o documento atualizado e informe a nova validade.']);
+      else if (resta <= antecede) al.push(['info', (d.titulo || d.tipo) + ': vence em ' + resta + ' dia(s), em ' + fmtData(d.validade) + '.']);
+    });
     et.forEach(e => {
       const prazo = prazoEtapa(e), aberta = ['entregue', 'atestada', 'paga'].indexOf(e.status) < 0;
       const pedido = (gestao.Prazos || []).some(p => p.etapa === e.id && ['elaboracao', 'enviado', 'juridico'].indexOf(p.situacao) >= 0);
       if (prazo && aberta && prazo < h) al.push(['', e.nome + ': prazo de ' + fmtData(prazo) + ' vencido sem entrega. ' + (pedido ? 'Há pedido de prazo em andamento.' : 'Registre a readequação em Etapas e pagamentos.')]);
-      else if (prazo && aberta && diasEntre(h, prazo) <= 15) al.push(['', e.nome + ': o prazo vence em ' + diasEntre(h, prazo) + ' dia(s), em ' + fmtData(prazo) + '. ' + (pedido ? 'Há pedido de prazo em andamento.' : 'Se não houver entrega, peça a prorrogação em Etapas e pagamentos.')]);
+      else if (prazo && aberta && diasEntre(h, prazo) <= antecede) al.push(['', e.nome + ': o prazo vence em ' + diasEntre(h, prazo) + ' dia(s), em ' + fmtData(prazo) + '. ' + (pedido ? 'Há pedido de prazo em andamento.' : 'Se não houver entrega, peça a prorrogação em Etapas e pagamentos.')]);
       if (e.status === 'entregue' && e.entrega && diasEntre(e.entrega, h) > 15) al.push(['', e.nome + ': entregue há ' + diasEntre(e.entrega, h) + ' dias, ainda sem atesto.']);
-      if (e.atesto && !e.pagamento && diasEntre(e.atesto, h) > 30) al.push(['', e.nome + ': atestada há ' + diasEntre(e.atesto, h) + ' dias, pagamento pendente há mais de 30 dias.']);
+      if (e.atesto && !e.pagamento && diasEntre(e.atesto, h) > diasPagamento()) al.push(['', e.nome + ': atestada há ' + diasEntre(e.atesto, h) + ' dias, pagamento pendente há mais de ' + diasPagamento() + ' dias.']);
     });
     if (ini && dRest < 0) al.push(['', 'A vigência do contrato terminou em ' + fmtData(fim) + '.']);
     else if (ini && dRest <= 90) al.push(['info', 'Faltam ' + dRest + ' dias para o fim da vigência. A prorrogação exige termo aditivo.']);
