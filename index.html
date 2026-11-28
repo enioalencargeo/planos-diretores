@@ -903,6 +903,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
         el('div', { class: 'actions' }, abrirB)));
     });
     r.appendChild(grade);
+    secaoPropostas(r, painel);
 
     const campos = [['contrato', 'Contrato nº', 'text'], ['valor_total', 'Valor total (R$)', 'number'],
       ['inicio_vigencia', 'Início da vigência', 'date'], ['prazo_meses', 'Prazo (meses)', 'number'], ['contratada', 'Contratada', 'text'],
@@ -1220,6 +1221,47 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     if (!resp || !resp.id) throw new Error('o Drive não confirmou o arquivo.');
     await run('api_envio_fim', pin, alvo, resp.id, quem);
   }
+  /* ---------- Propostas: ainda sem contrato ---------- */
+  const SITS_PROPOSTA = [['andamento', 'Em andamento'], ['contratada', 'Virou contrato'], ['arquivada', 'Arquivada']];
+  function secaoPropostas(r, painel) {
+    const lista = painel.propostas || [], tramites = painel.tramites || [];
+    r.appendChild(el('h2', { text: 'Propostas (sem contrato)' }));
+    r.appendChild(el('div', { class: 'meta', style: 'margin:0 0 10px', text: 'Trâmites internos da equipe com a UFGD e a FUNAEPE, antes do contrato com a Prefeitura. Visível só à central.' }));
+    const grade = el('div', { class: 'muns' });
+    const salvar = async (botao, dados, aviso) => {
+      botao.disabled = true;
+      try { renderCentral(await run('api_central_proposta_salvar', base, dados)); }
+      catch (e) { if (aviso) aviso.textContent = e.message; else alert(e.message); botao.disabled = false; }
+    };
+    lista.forEach(p => {
+      const feitas = tramites.filter(t => p.etapas[t[0]] && p.etapas[t[0]].data);
+      const proxima = tramites.find(t => !(p.etapas[t[0]] && p.etapas[t[0]].data));
+      const valor = campo({ l: 'Valor proposto (R$)', t: 'text' }, p.valor), sit = campo({ l: 'Situação', t: 'select', o: SITS_PROPOSTA }, p.situacao),
+        pasta = campo({ l: 'Link da pasta no Drive (https://…)', t: 'url' }, p.pasta), obs = campo({ l: 'Observações', t: 'textarea' }, p.obs);
+      const linhas = tramites.map(t => {
+        const x = p.etapas[t[0]] || {};
+        const data = campo({ l: 'Concluído em', t: 'date' }, x.data || ''), nota = campo({ l: 'Número, responsável ou pendência', t: 'text' }, x.nota || '');
+        return { k: t[0], data: data, nota: nota, no: el('div', { style: 'border-top:1px solid var(--line2);padding:8px 0' }, el('strong', { text: t[1] }), el('div', { class: 'row2' }, data, nota)) };
+      });
+      const aviso = el('div', { class: 'err', role: 'alert' });
+      const b = el('button', { text: 'Salvar proposta' });
+      b.onclick = () => salvar(b, { id: p.id, valor: valor.get(), situacao: sit.get(), pasta: pasta.get(), obs: obs.get(), etapas: Object.fromEntries(linhas.map(l => [l.k, { data: l.data.get(), nota: l.nota.get() }])) }, aviso);
+      grade.appendChild(el('div', { class: 'card' + (p.situacao === 'arquivada' ? ' off' : '') },
+        el('h3', null, p.nome + '/' + p.uf + ' ', el('span', { class: 'tag ' + (p.situacao === 'contratada' ? 'ok' : p.situacao === 'arquivada' ? 'bad' : 'warn'), text: p.situacao === 'andamento' ? 'Proposta' : rotulo(SITS_PROPOSTA, p.situacao) })),
+        el('div', { class: 'meta', text: feitas.length + ' de ' + tramites.length + ' passos' + (p.valor ? ' · ' + (num(p.valor) ? fmtMoeda(num(p.valor)) : p.valor) : '') }),
+        el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + (tramites.length ? Math.round(100 * feitas.length / tramites.length) : 0) + '%' })),
+        el('div', { class: 'meta', text: p.situacao !== 'andamento' ? '' : proxima ? 'Próximo: ' + proxima[1] : 'Todos os passos concluídos: cadastre o contrato em “Novo município”.' }),
+        linkOk(p.pasta) ? el('div', { class: 'actions' }, el('a', { class: 'btn', href: p.pasta, target: '_blank', rel: 'noopener noreferrer', text: 'Pasta no Drive ↗' })) : null,
+        el('details', null, el('summary', { text: 'Trâmites e dados' }), el('div', { class: 'row2' }, valor, sit), ...linhas.map(l => l.no), pasta, obs, el('div', { class: 'actions' }, b), aviso)));
+    });
+    if (!lista.length) grade.appendChild(el('div', { class: 'card', text: 'Nenhuma proposta ainda.' }));
+    r.appendChild(grade);
+    const nome = campo({ l: 'Município', t: 'text' }, ''), uf = campo({ l: 'Estado (sigla)', t: 'text' }, 'MS'), aviso = el('div', { class: 'err', role: 'alert' });
+    const criar = el('button', { class: 'sec', text: 'Criar proposta' });
+    criar.onclick = () => salvar(criar, { nome: nome.get(), uf: uf.get() }, aviso);
+    r.appendChild(el('div', { class: 'card' }, el('h3', { text: 'Nova proposta' }), el('div', { class: 'row2' }, nome, uf), el('div', { class: 'actions' }, criar), aviso));
+  }
+
   function lerBase64(f) {
     return new Promise((ok, err) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => err(new Error('não foi possível ler o arquivo.')); r.readAsDataURL(f); });
   }
