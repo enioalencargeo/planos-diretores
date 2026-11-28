@@ -277,6 +277,7 @@
   <button id="entrar">Entrar</button>
   <div class="err" id="loginErr" role="alert"></div>
   <button class="link" id="irEmail">Entrar com e-mail ou fazer cadastro</button><br>
+  <button class="link" id="irPublico">Transparência: acompanhe o projeto (sem senha)</button><br>
   <button class="link" id="ajudaCadastro">Como se cadastrar</button><br>
   <button class="link" id="ajudaLogin">Como usar o sistema (manual)</button><br>
   <button class="link" id="privacidade">Aviso de privacidade</button>
@@ -287,6 +288,7 @@
 
 <main id="central" hidden></main>
 <main id="presenca" class="login card" hidden></main>
+<main id="publico" hidden></main>
 
 <main id="app" hidden>
   <div class="troca" id="troca"></div>
@@ -569,7 +571,8 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
 
   /* ---------- Login ---------- */
   $('quem').value = localStorage.getItem('pd_quem') || '';
-  if (window.google && google.script && google.script.url) google.script.url.getLocation((loc) => { const p = loc && loc.parameter && loc.parameter.p; if (p) telaPresenca(p); });
+  if (window.google && google.script && google.script.url) google.script.url.getLocation((loc) => { const q = (loc && loc.parameter) || {}; if (q.p) telaPresenca(q.p); else if (q.publico) telaPublica(q.publico); });
+  $('irPublico').onclick = () => telaPublica('');
   $('entrar').onclick = entrar;
   $('pin').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
   $('sair').onclick = () => location.reload();
@@ -578,7 +581,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
   const brasaoImg = $('brasao'), brasaoPadrao = brasaoImg ? brasaoImg.getAttribute('src') : '';
   let base = '', acessos = [], usuario = '', comoPref = false;
   const ROTULOS = { painel: 'Painel', etapas: 'Etapas e pagamentos', oficinas: 'Oficinas e audiências', ocorrencias: 'Ocorrências', documentos: 'Documentos', contrato: 'Contrato', checklist: 'Checklist', equipe: 'Colaboradores' };
-  const TELAS = ['login', 'loginEmail', 'escolha', 'central', 'presenca', 'app'];
+  const TELAS = ['login', 'loginEmail', 'escolha', 'central', 'presenca', 'publico', 'app'];
   const mostrar = (id) => {
     TELAS.forEach(t => { $(t).hidden = t !== id; });
     $('minhaSenha').hidden = !(['app', 'central', 'escolha'].indexOf(id) >= 0 && /^S:/.test(pin));
@@ -873,6 +876,8 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
       };
       const ativar = el('button', { class: 'sec', text: m.ativo ? 'Desativar' : 'Reativar' });
       ativar.onclick = () => { if (m.ativo && !confirm('Desativar ' + m.nome + '? Os códigos do município deixam de funcionar. Os dados são mantidos.')) return; acao(ativar, 'api_central_atualizar', m.id, { ativo: !m.ativo }); };
+      const pagina = el('button', { class: 'sec', text: m.publico ? 'Tirar a página pública do ar' : 'Publicar página para a população' });
+      pagina.onclick = () => { if (confirm(m.publico ? 'Tirar do ar a página pública de ' + m.nome + '?' : 'Publicar a página de ' + m.nome + '? Qualquer pessoa verá o contrato, as etapas, as oficinas e os documentos marcados para a população.')) acao(pagina, 'api_central_atualizar', m.id, { publico: !m.publico }); };
       const novos = el('button', { class: 'danger', text: 'Gerar novos códigos' });
       novos.onclick = () => { if (confirm('Gerar novos códigos para ' + m.nome + '? Os códigos atuais param de funcionar e precisam ser reenviados.')) acao(novos, 'api_central_codigos', m.id); };
       const arq = el('input', { type: 'file', accept: 'image/png,image/jpeg', id: 'br-' + m.id });
@@ -889,11 +894,12 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
         el('div', { class: 'meta', text: 'Checklist: ' + m.respondidos + ' de ' + m.total + ' (' + pct + '%)' }),
         el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + pct + '%' })),
         el('div', { class: 'meta', text: 'Avanço das etapas: ' + m.avanco + '%' }),
-        el('details', null, el('summary', { text: 'Códigos de acesso e brasão' }),
+        el('details', null, el('summary', { text: 'Códigos, brasão e página pública' }),
+          m.publico ? el('div', { class: 'meta' }, 'Página pública: ', el('a', { href: SITE + '?publico=' + m.id, target: '_blank', rel: 'noopener', text: SITE + '?publico=' + m.id })) : null,
           el('div', { class: 'meta' }, 'Prefeitura: ', el('span', { class: 'cod', text: m.access })),
           painel.codigoGestao ? el('div', { class: 'meta' }, 'Gestão do município: ', el('span', { class: 'cod', text: m.admin })) : el('div', { class: 'meta', text: 'Gestão: somente por e-mail.' }),
           el('label', { for: 'br-' + m.id, text: (m.temBrasao ? 'Trocar' : 'Enviar') + ' brasão (PNG ou JPG, até 300 KB)' }), arq,
-          el('div', { class: 'actions' }, ativar, novos)),
+          el('div', { class: 'actions' }, pagina, ativar, novos)),
         el('div', { class: 'actions' }, abrirB)));
     });
     r.appendChild(grade);
@@ -1300,7 +1306,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
       { k: 'titulo', l: 'Título', t: 'text' },
       { k: 'numero', l: 'Número / referência (ex.: Ata nº 03/2026)', t: 'text' },
       { k: 'etapa', l: 'Etapa', t: 'select', o: ETAPAS_OPT },
-      { k: 'publico', l: 'Mostrar no acompanhamento da Prefeitura', t: 'select', o: [['', 'Não (só a gestão)'], ['sim', 'Sim: título e arquivos visíveis']] },
+      { k: 'publico', l: 'Quem pode ver (para a população, confira antes: sem CPF nem outros dados pessoais)', t: 'select', o: [['', 'Só a gestão'], ['sim', 'Também a Prefeitura (acompanhamento)'], ['populacao', 'Todos: Prefeitura e página pública da população']] },
       { k: 'obs', l: 'Observações', t: 'textarea' }] },
   };
   const filtroDoc = { tipo: '', q: '' };
@@ -1577,6 +1583,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
           ? [el('span', { class: 'tag', text: x.tipo }), x.titulo || '(sem título)']
           : [el('span', { class: 'tag', text: x.tipo }), x.valor ? fmtMoeda(num(x.valor)) : ''];
       if (x.publico === 'sim') cab.push(el('span', { class: 'tag ok', text: 'visível à Prefeitura' }));
+      if (x.publico === 'populacao') cab.push(el('span', { class: 'tag warn', text: 'público: população' }));
       const meta = fmtData(x.data) + (x.numero ? ' · ' + x.numero : '') + (x.etapa ? ' · ' + x.etapa : '') + (x.participantes ? ' · ' + x.participantes + ' participantes' : '');
       const ed = el('button', { class: 'sec', text: 'Editar' }); ed.onclick = () => { montarForm(x); form.scrollIntoView({ behavior: 'smooth' }); };
       const ex = el('button', { class: 'danger', text: 'Excluir' });
@@ -1587,6 +1594,69 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
         nome === 'Oficinas' ? blocoPresenca(x) : null,
         el('details', null, el('summary', { text: nome === 'Documentos' ? 'Arquivos do documento (PDF assinado, fotos, anexos)' : 'Anexos (atas, listas de presença, ofícios)' }), anexosGestao('G:' + nome + ':' + x.id, 'an-' + x.id))));
     });
+  }
+
+  /* ---------- Página pública: o que o contrato está entregando ---------- */
+  const SITE = 'https://enioalencargeo.github.io/planos-diretores/';
+  async function telaPublica(id) {
+    mostrar('publico'); const r = $('publico'); r.textContent = '';
+    $('titulo').textContent = 'Transparência – Revisão de Planos Diretores';
+    $('subtitulo').textContent = 'Contrato, andamento e entregas, abertos à população.';
+    const voltar = el('button', { class: 'sec', text: '← Voltar ao início' }); voltar.onclick = () => { location.href = location.pathname; };
+    r.appendChild(el('div', { class: 'actions', style: 'margin:0 0 14px' }, voltar));
+    const aguarde = el('div', { class: 'card', text: 'Carregando…' }); r.appendChild(aguarde);
+    let a;
+    try {
+      if (!id) {
+        const lista = await run('api_publico_lista');
+        if (lista.length !== 1) {
+          aguarde.textContent = lista.length ? 'Escolha o município:' : 'Nenhuma página publicada ainda.';
+          lista.forEach(m => { const b = el('button', { text: m.nome + '/' + m.uf }); b.onclick = () => telaPublica(m.id); aguarde.appendChild(el('div', { class: 'actions' }, b)); });
+          return;
+        }
+        id = lista[0].id;
+      }
+      a = await run('api_publico', id);
+    } catch (e) { aguarde.textContent = e.message; return; }
+    aguarde.remove();
+    const c = a.contrato, m = a.municipio, ini = /^\d{4}-\d{2}-\d{2}$/.test(c.inicio) ? c.inicio : '';
+    const fim = c.fim || (ini ? addMeses(ini, parseInt(c.meses, 10) || 12) : '');
+    if (m.brasao) r.appendChild(el('img', { src: m.brasao, alt: 'Brasão de ' + m.nome, style: 'height:72px;display:block;margin:0 auto 8px' }));
+    r.appendChild(el('h2', { text: 'Revisão do Plano Diretor Participativo de ' + m.nome + '/' + m.uf }));
+    r.appendChild(el('div', { class: 'card' }, el('h3', { text: 'Contrato' }), kv([
+      ['Número', c.numero || '–'], ['Contratante', c.contratante || '–'], ['Contratada', c.contratada || '–'],
+      ['Valor global', c.valor ? fmtMoeda(num(c.valor)) : '–'], ['Vigência', ini ? fmtData(ini) + (fim ? ' a ' + fmtData(fim) : '') : '–'], ['Fiscais', c.fiscais.join(' e ') || '–']]),
+      linkOk(c.link) ? el('div', { class: 'actions' }, linkTransparencia(c.link)) : null));
+    r.appendChild(el('h2', { text: 'O que está sendo entregue' }));
+    a.etapas.forEach(e => r.appendChild(el('div', { class: 'card' },
+      el('h3', null, el('span', { class: 'tag ' + (e.situacao === 'Concluída' ? 'ok' : e.situacao === 'Não iniciada' ? '' : 'warn'), text: e.situacao }), e.nome),
+      el('p', { class: 'what', text: e.produto }),
+      el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + Math.max(0, Math.min(100, num(e.avanco))) + '%' })),
+      el('div', { class: 'meta', text: Math.round(num(e.avanco)) + '% · Prazo previsto: ' + fmtData(e.prazo) + (e.prorrogado ? ' (prorrogado)' : '') + (e.entrega ? ' · Entregue em ' + fmtData(e.entrega) : '') }))));
+    r.appendChild(el('h2', { text: 'Participe: oficinas e audiências' }));
+    const h = hoje(), proximas = a.oficinas.filter(o => o.situacao === 'prevista' && o.data >= h), feitas = a.oficinas.filter(o => o.situacao === 'realizada').reverse();
+    const bloco = (titulo, lista, vazio) => {
+      const u = el('ul', { class: 'list' });
+      lista.forEach(o => u.appendChild(el('li', null, el('strong', { text: fmtData(o.data) + ' – ' + o.tipo }), o.local ? ' · ' + o.local : '', o.situacao === 'realizada' && o.participantes ? ' · ' + o.participantes + ' participantes' : '',
+        o.link ? el('div', null, 'Inscrição aberta: ', el('a', { href: o.link, target: '_blank', rel: 'noopener', text: 'abrir o formulário' })) : null)));
+      if (!lista.length) u.appendChild(el('li', { text: vazio }));
+      return el('div', { class: 'card' }, el('h3', { text: titulo }), u);
+    };
+    r.appendChild(el('div', { class: 'cols2', style: 'margin-bottom:14px' }, bloco('Próximas', proximas, 'Nenhuma agendada.'), bloco('Realizadas', feitas, 'Nenhuma ainda.')));
+    r.appendChild(el('h2', { text: 'Documentos publicados' }));
+    const docs = el('div', { class: 'card' });
+    if (!a.documentos.length) docs.appendChild(el('div', { class: 'meta', text: 'Nenhum documento publicado ainda.' }));
+    a.documentos.forEach(d => {
+      const caixa = el('div', { style: 'padding:10px 0;border-top:1px solid var(--line2)' }, el('div', null, el('span', { class: 'tag', text: d.tipo }), el('strong', { text: d.titulo || '(sem título)' })),
+        el('div', { class: 'meta', text: fmtData(d.data) + (d.numero ? ' · ' + d.numero : '') }));
+      d.arquivos.forEach(f => {
+        const b = el('button', { class: 'sec mini', text: 'Baixar' });
+        b.onclick = async () => { b.disabled = true; try { salvarArquivo(await run('api_publico_baixar', m.id, d.id, f.ref)); } catch (e) { alert(e.message); } b.disabled = false; };
+        caixa.appendChild(el('div', { class: 'meta' }, '📎 ' + f.nome, b));
+      });
+      docs.appendChild(caixa);
+    });
+    r.appendChild(docs);
   }
 
   /* ---------- Acompanhamento do projeto (visão da Prefeitura) ---------- */
