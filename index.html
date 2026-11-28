@@ -408,7 +408,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
   function addDias(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
   function addMeses(iso, m) { const d = new Date(iso + 'T12:00:00'); d.setMonth(d.getMonth() + m); return d.toISOString().slice(0, 10); }
 
-  let cfg = null, itens = [], pin = '', quem = '', papel = '', gestao = {}, config = {}, aba = '';
+  let cfg = null, itens = [], pin = '', quem = '', papel = '', gestao = {}, config = {}, aba = '', desativados = [];
 
   /* ---------- Modo noturno: segue o aparelho até a pessoa escolher ---------- */
   function lerTema() { try { return localStorage.getItem('pd_tema'); } catch (e) { return null; } }
@@ -604,7 +604,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     $('eyebrow').textContent = contrato && contrato.numero ? 'Contrato ' + contrato.numero + ' · ' + (contrato.contratada || 'FUNAEPE / UFGD') : 'FUNAEPE / UFGD';
   }
   function abrirDados(r) {
-    cfg = r; itens = r.itens; papel = r.papel; gestao = r.gestao || {}; config = r.config || {}; comoPref = false;
+    cfg = r; itens = r.itens; papel = r.papel; gestao = r.gestao || {}; config = r.config || {}; comoPref = false; desativados = r.desativados || [];
     acessos = r.acessos || acessos;
     if (r.usuario) { usuario = r.usuario; quem = r.usuario; }
     filtroDoc.tipo = ''; filtroDoc.q = '';
@@ -1610,14 +1610,17 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     r.appendChild(el('div', { class: 'card' }, el('h3', { text: 'Mais etapas' }), el('div', { class: 'row2' }, nomeNovo, prodNovo), el('div', { class: 'actions' }, incluir)));
     const cf = el('div', { class: 'card' }, el('h3', { text: 'Dados do contrato' }));
     const camposCfg = [['contrato', 'Contrato nº', 'text'], ['valor_total', 'Valor total (R$)', 'number'], ['inicio_vigencia', 'Início da vigência', 'date'], ['prazo_meses', 'Prazo (meses)', 'number'], ['contratante', 'Contratante', 'text'], ['contratada', 'Contratada', 'text'], ['fiscal_titular', 'Fiscal titular', 'text'], ['fiscal_suplente', 'Fiscal suplente', 'text'], ['link_transparencia', 'Link do contrato no Portal da Transparência (https://…)', 'url'],
-      ['prazo_pagamento_dias', 'Pagamento: dias após o atesto', 'number'], ['aviso_impedimento_horas', 'Impedimento: avisar quantas horas antes', 'number'], ['antecedencia_alerta_dias', 'Alertar prazos com quantos dias', 'number'],
+      ['prazo_pagamento_dias', 'Pagamento: dias após o atesto', 'number'], ['aviso_impedimento_horas', 'Impedimento: avisar quantas horas antes', 'number'], ['antecedencia_alerta_dias', 'Alertar prazos com quantos dias', 'number'], ['email_avisos', 'Avisos de prazo por e-mail para (vazio: dono do sistema; “nao” desliga)', 'text'],
       ['objeto', 'Objeto do contrato', 'textarea'], ['nota_prazos', 'Regra de prorrogação (aparece em Prazos)', 'textarea'], ['fundamento_vigencia', 'Fundamento do ofício: prorrogar a vigência (cláusulas)', 'textarea'], ['fundamento_etapa', 'Fundamento do ofício: readequar etapa (cláusulas)', 'textarea'], ['fundamento_impedimento', 'Fundamento do ofício: comunicar impedimento (cláusulas)', 'textarea']];
     const cs = {}; const grid = el('div', { class: 'row2' });
     const longos = el('div');
     camposCfg.forEach(([k, l, t]) => { cs[k] = campo({ l, t, step: '0.01' }, config[k]); (t === 'textarea' ? longos : grid).appendChild(cs[k]); });
     const sv = el('button', { text: 'Salvar dados do contrato' }); const av2 = el('span', { class: 'saved' });
     sv.onclick = async () => { const d = {}; Object.keys(cs).forEach(k => { d[k] = cs[k].get(); }); sv.disabled = true; try { config = await run('api_g_config', pin, d); av2.textContent = 'Salvo'; setTimeout(() => { av2.textContent = ''; }, 2500); } catch (x) { alert(x.message); } sv.disabled = false; };
-    cf.appendChild(grid); cf.appendChild(longos); cf.appendChild(el('div', { class: 'actions' }, sv, av2)); r.appendChild(cf);
+    const av = cfg.avisos || {};
+    cf.appendChild(grid); cf.appendChild(longos);
+    cf.appendChild(el('div', { class: 'meta', text: (av.verificado ? 'Verificação automática de prazos: última em ' + fmtData(av.verificado) + '.' : 'Verificação automática de prazos: ainda não rodou.') + (av.destino ? ' Enviada para: ' + (config.email_avisos || av.destino) + '.' : '') }));
+    cf.appendChild(el('div', { class: 'actions' }, sv, av2)); r.appendChild(cf);
     renderPrazos(r);
   }
 
@@ -1934,8 +1937,17 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
       if (atr) r.appendChild(el('div', { class: 'alert info', text: atr + ' item(ns) com prazo vencido.' }));
       return;
     }
+    if (desativados.length) {
+      const ul = el('ul', { class: 'list' });
+      desativados.forEach(d => { const b = el('button', { class: 'sec mini', text: 'Reativar' }); b.onclick = () => ativarItens([d.id], true, b); ul.appendChild(el('li', null, d.id + ' – ' + d.item + ' ', b)); });
+      const todos = el('button', { class: 'sec', text: 'Reativar todos' }); todos.onclick = () => ativarItens(desativados.map(d => d.id), true, todos);
+      r.appendChild(el('details', { class: 'card' }, el('summary', { text: 'Itens desativados neste município (' + desativados.length + ')' }), ul, el('div', { class: 'actions' }, todos)));
+    }
+    if (!itens.length) return;
     const secoes = []; itens.forEach(i => { if (secoes.indexOf(i.secao) < 0) secoes.push(i.secao); });
     const sec = campo({ l: 'Seção', t: 'select', o: secoes.map(x => [x, x]) }, secoes[0]);
+    const desligar = el('button', { class: 'danger', text: 'Desativar a seção neste município' });
+    desligar.onclick = () => { const alvo = itens.filter(i => i.secao === sec.get()); if (confirm('Desativar os ' + alvo.length + ' itens desta seção? Eles somem para a Prefeitura e das contagens. Nada é apagado e dá para reativar.')) ativarItens(alvo.map(i => i.id), false, desligar); };
     const resp = campo({ l: 'Responsável (secretaria ou pessoa)', t: 'text' }, ''), mail = campo({ l: 'E-mail para lembretes', t: 'email' }, ''), prazo = campo({ l: 'Prazo', t: 'date' }, '');
     const aplicar = el('button', { text: 'Aplicar a toda a seção' });
     aplicar.onclick = async () => {
@@ -1955,7 +1967,12 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
       lembrar.disabled = false;
     };
     r.appendChild(el('details', { class: 'card' }, el('summary', { text: 'Responsáveis, prazos e lembretes' }),
-      el('div', { class: 'row2' }, sec, resp, mail, prazo), el('div', { class: 'actions' }, aplicar, lembrar)));
+      el('div', { class: 'row2' }, sec, resp, mail, prazo), el('div', { class: 'actions' }, aplicar, lembrar, desligar)));
+  }
+  async function ativarItens(ids, ativo, botao) {
+    botao.disabled = true;
+    try { const x = await run('api_checklist_ativar', pin, ids, ativo); itens = x.itens; desativados = x.desativados; renderChecklist(); }
+    catch (e) { alert(e.message); botao.disabled = false; }
   }
   function blocoConferencia(i, card) {
     const box = el('div');
@@ -2083,6 +2100,11 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     repintarConf = blocoConferencia(i, card);
     card.appendChild(up);
     blocoDuvidas(i, card);
+    if (gerindo()) {
+      const fora = el('button', { class: 'sec mini', text: 'Não se aplica a este município' });
+      fora.onclick = () => { if (confirm('Desativar “' + i.item + '” neste município? Ele some para a Prefeitura e das contagens. Nada é apagado e dá para reativar.')) ativarItens([i.id], false, fora); };
+      card.appendChild(el('div', { class: 'actions' }, fora));
+    }
     return card;
   }
 })();
