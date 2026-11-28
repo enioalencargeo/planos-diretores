@@ -269,7 +269,7 @@
   </div>
 </header>
 
-<main id="login" class="login card">
+<main id="login" class="login card" hidden>
   <h2>Acesse o sistema</h2>
   <p class="lead">Use o código recebido da equipe do projeto. Seu nome fica registrado em cada resposta e arquivo enviado.</p>
   <div class="row"><label for="pin">Código de acesso</label><input id="pin" type="password" autocomplete="off"></div>
@@ -277,7 +277,7 @@
   <button id="entrar">Entrar</button>
   <div class="err" id="loginErr" role="alert"></div>
   <button class="link" id="irEmail">Entrar com e-mail ou fazer cadastro</button><br>
-  <button class="link" id="irPublico">Transparência: acompanhe o projeto (sem senha)</button><br>
+  <button class="link" id="irPublico">← Voltar à página inicial (transparência)</button><br>
   <button class="link" id="ajudaCadastro">Como se cadastrar</button><br>
   <button class="link" id="ajudaLogin">Como usar o sistema (manual)</button><br>
   <button class="link" id="privacidade">Aviso de privacidade</button>
@@ -569,7 +569,11 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
 
   /* ---------- Login ---------- */
   $('quem').value = localStorage.getItem('pd_quem') || '';
-  if (window.google && google.script && google.script.url) google.script.url.getLocation((loc) => { const q = (loc && loc.parameter) || {}; if (q.p) telaPresenca(q.p); else if (q.publico) telaPublica(q.publico); });
+  // a página inicial é a pública; a tela de acesso abre pelo botão "Entrar no sistema"
+  const CAB = { titulo: $('titulo').textContent, subtitulo: $('subtitulo').textContent };
+  function telaEntrada() { $('titulo').textContent = CAB.titulo; $('subtitulo').textContent = CAB.subtitulo; mostrar('login'); }
+  if (window.google && google.script && google.script.url) google.script.url.getLocation((loc) => { const q = (loc && loc.parameter) || {}; if (q.p) telaPresenca(q.p); else telaPublica(q.publico || ''); });
+  else setTimeout(telaEntrada, 0);
   $('irPublico').onclick = () => telaPublica('');
   $('entrar').onclick = entrar;
   $('pin').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
@@ -894,7 +898,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
         el('div', { class: 'bar', 'aria-hidden': 'true' }, el('i', { style: 'width:' + pct + '%' })),
         el('div', { class: 'meta', text: 'Avanço das etapas: ' + m.avanco + '%' }),
         el('details', null, el('summary', { text: 'Códigos, brasão e página pública' }),
-          m.publico ? el('div', { class: 'meta' }, 'Página pública: ', el('a', { href: SITE + '?publico=' + m.id, target: '_blank', rel: 'noopener', text: SITE + '?publico=' + m.id })) : null,
+          m.publico ? el('div', { class: 'meta' }, 'Página pública no ar. A população a vê na página inicial: ', el('a', { href: SITE, target: '_blank', rel: 'noopener', text: SITE })) : null,
           el('div', { class: 'meta' }, 'Prefeitura: ', el('span', { class: 'cod', text: m.access })),
           painel.codigoGestao ? el('div', { class: 'meta' }, 'Gestão do município: ', el('span', { class: 'cod', text: m.admin })) : el('div', { class: 'meta', text: 'Gestão: somente por e-mail.' }),
           el('label', { for: 'br-' + m.id, text: (m.temBrasao ? 'Trocar' : 'Enviar') + ' brasão (PNG ou JPG, até 300 KB)' }), arq,
@@ -1669,18 +1673,22 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
   }
 
   /* ---------- Página pública: o que o contrato está entregando ---------- */
-  const SITE = 'https://enioalencargeo.github.io/planos-diretores/';
+  const SITE = 'https://sites.google.com/view/planos-diretores-funaepe-ufgd';
+  let pedidoPublico = 0; // só a última página pública pedida é desenhada
   async function telaPublica(id) {
+    const este = ++pedidoPublico;
     mostrar('publico'); const r = $('publico'); r.textContent = '';
-    $('titulo').textContent = 'Transparência – Revisão de Planos Diretores';
-    $('subtitulo').textContent = 'Contrato, andamento e entregas, abertos à população.';
-    const voltar = el('button', { class: 'sec', text: '← Voltar ao início' }); voltar.onclick = () => { location.href = location.pathname; };
-    r.appendChild(el('div', { class: 'actions', style: 'margin:0 0 14px' }, voltar));
+    $('titulo').textContent = 'Revisão de Planos Diretores';
+    $('subtitulo').textContent = 'Transparência: contrato, andamento e entregas, abertos à população.';
+    const todos = el('button', { class: 'sec', text: '← Todos os municípios' }); todos.onclick = () => telaPublica('');
+    const acesso = el('button', { text: 'Entrar no sistema' }); acesso.onclick = telaEntrada;
+    r.appendChild(el('div', { class: 'actions', style: 'margin:0 0 14px;justify-content:flex-end' }, id ? todos : null, acesso));
     const aguarde = el('div', { class: 'card', text: 'Carregando…' }); r.appendChild(aguarde);
     let a;
     try {
       if (!id) {
         const lista = await run('api_publico_lista');
+        if (este !== pedidoPublico) return;
         if (lista.length !== 1) {
           aguarde.textContent = lista.length ? 'Escolha o município:' : 'Nenhuma página publicada ainda.';
           lista.forEach(m => { const b = el('button', { text: m.nome + '/' + m.uf }); b.onclick = () => telaPublica(m.id); aguarde.appendChild(el('div', { class: 'actions' }, b)); });
@@ -1690,6 +1698,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
       }
       a = await run('api_publico', id);
     } catch (e) { aguarde.textContent = e.message; return; }
+    if (este !== pedidoPublico) return;
     aguarde.remove();
     const c = a.contrato, m = a.municipio, ini = /^\d{4}-\d{2}-\d{2}$/.test(c.inicio) ? c.inicio : '';
     const fim = c.fim || (ini ? addMeses(ini, parseInt(c.meses, 10) || 12) : '');
