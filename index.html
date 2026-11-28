@@ -126,6 +126,10 @@
   .nota { background:var(--warn-bg); border:1px solid #f1d9a4; color:#6b4300; border-radius:12px; padding:10px 14px; font-size:13.5px; margin:10px 0; }
   .muns { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; margin-bottom:16px; }
   .muns > .card { margin:0; display:flex; flex-direction:column; gap:8px; }
+  .escolha-mun { display:flex; flex-wrap:wrap; justify-content:center; gap:16px; margin-bottom:16px; }
+  .escolha-mun button { display:flex; flex-direction:column; align-items:center; gap:10px; width:230px; max-width:100%; padding:22px 16px; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--sh); }
+  .escolha-mun img { height:110px; max-width:100%; object-fit:contain; }
+  .escolha-mun span { font-size:13px; font-weight:500; color:var(--mut); }
   .muns .actions { margin-top:auto; }
   .muns .card.off { opacity:.65; }
   .cod { font-family:Consolas,monospace; font-weight:700; letter-spacing:.08em; user-select:all; }
@@ -166,6 +170,7 @@
   html[data-tema=escuro] button { background:linear-gradient(180deg,#4a55c9,#39429f); color:#fff; }
   html[data-tema=escuro] button.sec, html[data-tema=escuro] a.btn { background:var(--tint); color:var(--brand); border-color:#3a4270; }
   html[data-tema=escuro] button.danger { background:var(--card); color:var(--bad); border-color:#7a3a46; }
+  html[data-tema=escuro] .escolha-mun button { background:var(--card); color:var(--ink); border-color:#444c70; }
   html[data-tema=escuro] .papeis button { background:var(--card); color:var(--ink); border-color:#444c70; }
   html[data-tema=escuro] button.link { background:none; color:var(--brand); }
   html[data-tema=escuro] button.tema { background:rgba(255,255,255,.12); }
@@ -1674,6 +1679,8 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
 
   /* ---------- Página pública: o que o contrato está entregando ---------- */
   const SITE = 'https://sites.google.com/view/planos-diretores-funaepe-ufgd';
+  // brasão enviado em Contratos e Propostas; o primeiro município usa a imagem que já vem no sistema
+  const brasaoPublico = (m) => m.brasao || (m.id === LEGADO ? brasaoPadrao : '');
   let pedidoPublico = 0; // só a última página pública pedida é desenhada
   async function telaPublica(id) {
     const este = ++pedidoPublico;
@@ -1689,12 +1696,17 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
       if (!id) {
         const lista = await run('api_publico_lista');
         if (este !== pedidoPublico) return;
-        if (lista.length !== 1) {
-          aguarde.textContent = lista.length ? 'Escolha o município:' : 'Nenhuma página publicada ainda.';
-          lista.forEach(m => { const b = el('button', { text: m.nome + '/' + m.uf }); b.onclick = () => telaPublica(m.id); aguarde.appendChild(el('div', { class: 'actions' }, b)); });
-          return;
-        }
-        id = lista[0].id;
+        if (!lista.length) { aguarde.textContent = 'Nenhuma página publicada ainda.'; return; }
+        aguarde.remove();
+        r.appendChild(el('h2', { text: 'Municípios acompanhados' }));
+        const grade = el('div', { class: 'escolha-mun' });
+        lista.forEach(m => {
+          const img = brasaoPublico(m);
+          const b = el('button', null, img ? el('img', { src: img, alt: '' }) : null, el('strong', { text: m.nome + '/' + m.uf }), el('span', { text: 'Ver contrato e andamento' }));
+          b.onclick = () => telaPublica(m.id); grade.appendChild(b);
+        });
+        r.appendChild(grade);
+        return;
       }
       a = await run('api_publico', id);
     } catch (e) { aguarde.textContent = e.message; return; }
@@ -1702,7 +1714,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     aguarde.remove();
     const c = a.contrato, m = a.municipio, ini = /^\d{4}-\d{2}-\d{2}$/.test(c.inicio) ? c.inicio : '';
     const fim = c.fim || (ini ? addMeses(ini, parseInt(c.meses, 10) || 12) : '');
-    if (m.brasao) r.appendChild(el('img', { src: m.brasao, alt: 'Brasão de ' + m.nome, style: 'height:72px;display:block;margin:0 auto 8px' }));
+    if (brasaoPublico(m)) r.appendChild(el('img', { src: brasaoPublico(m), alt: 'Brasão de ' + m.nome, style: 'height:72px;display:block;margin:0 auto 8px' }));
     r.appendChild(el('h2', { text: 'Revisão do Plano Diretor Participativo de ' + m.nome + '/' + m.uf }));
     r.appendChild(el('div', { class: 'card' }, el('h3', { text: 'Contrato' }), kv([
       ['Número', c.numero || '–'], ['Contratante', c.contratante || '–'], ['Contratada', c.contratada || '–'],
