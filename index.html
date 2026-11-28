@@ -1317,6 +1317,36 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
       el('div', { class: 'hint', text: 'O arquivo é renomeado no Drive neste padrão: item_tipo_número-ano_descrição.' }),
       el('label', { for: idHtml, text: 'Anexar arquivo(s) (até ' + cfg.maxMb + ' MB cada)' }), inp, ' ', btn, prog);
   }
+  /* Corrigir um anexo: outro item ou registro, outra classificação, ou retirar */
+  function destinosAnexo() {
+    const l = itens.map(i => [i.id, 'Checklist ' + i.id + ' – ' + i.item.slice(0, 60)]);
+    [['Documentos', 'Documento', x => x.titulo || x.tipo], ['Etapas', 'Etapa', x => x.nome], ['Oficinas', 'Oficina', x => x.tipo + ' ' + fmtData(x.data)], ['Ocorrencias', 'Ocorrência', x => x.tipo + ' ' + fmtData(x.data)], ['Prazos', 'Prazo', x => 'pedido de ' + fmtData(x.data)]]
+      .forEach(([t, rot, nome]) => (gestao[t] || []).forEach(x => l.push(['G:' + t + ':' + x.id, rot + ': ' + String(nome(x)).slice(0, 70)])));
+    return l;
+  }
+  function botaoCorrigir(alvo, a, li, depois) {
+    const b = el('button', { class: 'sec mini', text: 'Corrigir' });
+    b.onclick = () => {
+      const aberto = li.querySelector('.corrigir-anexo'); if (aberto) { aberto.remove(); return; }
+      const destinos = destinosAnexo(); if (!destinos.some(d => d[0] === alvo)) destinos.unshift([alvo, 'Onde está hoje']);
+      const onde = campo({ l: 'Guardar em', t: 'select', o: destinos }, alvo);
+      const tipo = campo({ l: 'Tipo do arquivo', t: 'select', o: [['', 'Escolha o tipo…']].concat((cfg.tiposArquivo || ['Outro']).map(x => [x, x])) }, a.tipo || '');
+      const numero = campo({ l: 'Número', t: 'text' }, a.numero || ''), ano = campo({ l: 'Ano', t: 'number' }, a.ano || ''), desc = campo({ l: 'Descrição curta', t: 'text' }, a.descricao || '');
+      const salvar = el('button', { text: 'Salvar correção' }), retirar = el('button', { class: 'danger', text: 'Retirar do sistema' });
+      const mandar = async (dados, botao) => {
+        botao.disabled = true;
+        try { await run('api_envio_corrigir', pin, a.ref, alvo, dados); await depois(); }
+        catch (e) { alert(e.message); botao.disabled = false; }
+      };
+      salvar.onclick = () => mandar({ alvo: onde.get(), tipo: tipo.get(), numero: numero.get(), ano: String(ano.get() || ''), descricao: desc.get() }, salvar);
+      retirar.onclick = () => { if (confirm('Retirar “' + a.nome + '” desta tela? O arquivo não é apagado: vai para a pasta “Retirados do sistema” no Drive.')) mandar({ remover: true }, retirar); };
+      li.appendChild(el('div', { class: 'corrigir-anexo card' }, onde, el('div', { class: 'row2' }, tipo, numero, ano, desc), el('div', { class: 'actions' }, salvar, retirar)));
+    };
+    return b;
+  }
+  /* Recarrega os dados mantendo a aba aberta */
+  async function recarregar() { const k = aba; abrirDados(await run('api_login', pin)); if (k) abrir(k); }
+
   function anexosGestao(alvo, idHtml) {
     const caixa = el('div');
     const ul = el('ul', { class: 'files' });
@@ -1326,7 +1356,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
       try {
         const l = await run('api_g_arquivos', pin, alvo); ul.textContent = '';
         if (!l.length) ul.appendChild(el('li', { text: 'Nenhum anexo.' }));
-        l.forEach(a => { const li = el('li'); li.appendChild(el('a', { href: a.link, target: '_blank', rel: 'noopener', text: '📎 ' + a.nome })); li.appendChild(document.createTextNode(' – ' + a.quando + (a.quem ? ' (' + a.quem + ')' : ''))); if (a.ref) li.appendChild(botaoAbrir(alvo, a.ref)); ul.appendChild(li); });
+        l.forEach(a => { const li = el('li'); li.appendChild(el('a', { href: a.link, target: '_blank', rel: 'noopener', text: '📎 ' + a.nome })); li.appendChild(document.createTextNode(' – ' + a.quando + (a.quem ? ' (' + a.quem + ')' : ''))); if (a.ref) li.appendChild(botaoAbrir(alvo, a.ref)); if (a.ref && papel === 'admin') li.appendChild(botaoCorrigir(alvo, a, li, async () => { await carregar(); })); ul.appendChild(li); });
       } catch (e) { ul.textContent = ''; ul.appendChild(el('li', { text: e.message })); }
       ver.disabled = false;
     }
@@ -2083,7 +2113,7 @@ var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=ne
     pintar();
     obs.onchange = () => { if (i.status !== 'pendente' || obs.value) definir(i.status); };
     const arquivos = el('ul', { class: 'files' });
-    function listar() { arquivos.textContent = ''; (i.arquivos || []).forEach(a => arquivos.appendChild(el('li', null, '📎 ' + a.nome + ' – ' + a.quando + (a.quem ? ' (' + a.quem + ')' : ''), gerindo() && a.ref ? botaoAbrir(i.id, a.ref) : null))); }
+    function listar() { arquivos.textContent = ''; (i.arquivos || []).forEach(a => { const li = el('li', null, '📎 ' + a.nome + ' – ' + a.quando + (a.quem ? ' (' + a.quem + ')' : ''), gerindo() && a.ref ? botaoAbrir(i.id, a.ref) : null); if (gerindo() && a.ref) li.appendChild(botaoCorrigir(i.id, a, li, recarregar)); arquivos.appendChild(li); }); }
     listar();
     const up = caixaAnexo(i.id, 'fi-' + i.id, (nome) => {
       i.arquivos.push({ nome, quando: new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }), quem });
